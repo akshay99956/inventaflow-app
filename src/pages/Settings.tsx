@@ -82,7 +82,7 @@ const Settings = () => {
   const [sessionInfo, setSessionInfo] = useState<{ email: string; lastSignIn: string; provider: string } | null>(null);
   const [signingOutAll, setSigningOutAll] = useState(false);
   const [exportingData, setExportingData] = useState(false);
-  const { checks: browserChecks, refresh: refreshBrowserChecks } = useBrowserCompatibility();
+  const { checks: browserChecks, scanHistory: browserScanHistory, refresh: refreshBrowserChecks } = useBrowserCompatibility();
   const [searchParams, setSearchParams] = useSearchParams();
   const [pinEnabled, setPinEnabled] = useState(false);
   const [loginAttempts, setLoginAttempts] = useState<{ created_at: string; success: boolean; email: string }[]>([]);
@@ -1281,6 +1281,68 @@ const Settings = () => {
                         </div>
                       ))}
                     </div>
+                  </CardContent>
+                </Card>
+                <Card>
+                  <CardHeader className="px-4 md:px-6 py-4">
+                    <CardTitle className="flex items-center gap-2 text-lg">
+                      <History className="h-5 w-5 text-primary" />
+                      Scan History
+                    </CardTitle>
+                    <CardDescription>Your latest browser checks are saved on this device.</CardDescription>
+                  </CardHeader>
+                  <CardContent className="px-4 md:px-6">
+                    {browserScanHistory.length > 0 ? (
+                      <div className="divide-y divide-border">
+                        {browserScanHistory.map((scan, index) => {
+                          const previousScan = browserScanHistory[index + 1];
+                          const previousUnsupported = previousScan?.unsupportedFeatures ?? [];
+                          const resolvedFeatures = previousUnsupported.filter(feature => !scan.unsupportedFeatures.includes(feature));
+                          const newlyUnavailable = scan.unsupportedFeatures.filter(feature => !previousUnsupported.includes(feature));
+                          const status = scan.essentialFailures > 0
+                            ? "Update recommended"
+                            : scan.unsupportedFeatures.length > 0
+                              ? "Some unavailable"
+                              : "All passed";
+
+                          return (
+                            <div key={`${scan.scannedAt}-${index}`} className="py-3 first:pt-0 last:pb-0">
+                              <div className="flex items-start justify-between gap-3">
+                                <div className="min-w-0">
+                                  <p className="text-sm font-medium">{format(new Date(scan.scannedAt), "dd MMM yyyy, hh:mm a")}</p>
+                                  <p className="mt-0.5 text-xs text-muted-foreground">
+                                    {scan.browserName} · {scan.passedCount} of {scan.totalCount} checks passed
+                                  </p>
+                                </div>
+                                <Badge variant={scan.essentialFailures > 0 ? "destructive" : scan.unsupportedFeatures.length > 0 ? "secondary" : "default"} className="shrink-0">
+                                  {status}
+                                </Badge>
+                              </div>
+                              {scan.unsupportedFeatures.length > 0 && (
+                                <p className="mt-2 text-xs text-muted-foreground">
+                                  Unavailable: {scan.unsupportedFeatures.join(", ")}
+                                </p>
+                              )}
+                              {previousScan && resolvedFeatures.length > 0 && (
+                                <p className="mt-2 text-xs text-success">
+                                  Resolved since previous scan: {resolvedFeatures.join(", ")}
+                                </p>
+                              )}
+                              {previousScan && newlyUnavailable.length > 0 && (
+                                <p className="mt-1 text-xs text-warning">
+                                  Newly unavailable: {newlyUnavailable.join(", ")}
+                                </p>
+                              )}
+                              {previousScan && resolvedFeatures.length === 0 && newlyUnavailable.length === 0 && (
+                                <p className="mt-2 text-xs text-muted-foreground">No changes since previous scan.</p>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <p className="py-2 text-sm text-muted-foreground">No browser scans recorded yet.</p>
+                    )}
                   </CardContent>
                 </Card>
               </>

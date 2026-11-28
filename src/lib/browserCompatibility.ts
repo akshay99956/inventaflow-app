@@ -5,6 +5,65 @@ export interface BrowserFeatureCheck {
   description: string;
 }
 
+export interface BrowserCompatibilityScan {
+  scannedAt: string;
+  browserName: string;
+  passedCount: number;
+  totalCount: number;
+  essentialFailures: number;
+  unsupportedFeatures: string[];
+}
+
+export const browserCompatibilityHistoryLimit = 20;
+
+export const createBrowserCompatibilityScan = (
+  checks: BrowserFeatureCheck[],
+  scannedAt = new Date().toISOString(),
+  browserName = getBrowserName(),
+): BrowserCompatibilityScan => ({
+  scannedAt,
+  browserName,
+  passedCount: checks.filter(check => check.supported).length,
+  totalCount: checks.length,
+  essentialFailures: checks.filter(check => check.essential && !check.supported).length,
+  unsupportedFeatures: checks.filter(check => !check.supported).map(check => check.name),
+});
+
+export const appendBrowserCompatibilityScan = (
+  history: BrowserCompatibilityScan[],
+  scan: BrowserCompatibilityScan,
+  limit = browserCompatibilityHistoryLimit,
+) => [scan, ...history].slice(0, Math.max(0, limit));
+
+const isBrowserCompatibilityScan = (value: unknown): value is BrowserCompatibilityScan => {
+  if (typeof value !== "object" || value === null) return false;
+  const scan = value as Record<string, unknown>;
+  return typeof scan.scannedAt === "string"
+    && Number.isFinite(Date.parse(scan.scannedAt))
+    && typeof scan.browserName === "string"
+    && typeof scan.passedCount === "number"
+    && Number.isFinite(scan.passedCount)
+    && typeof scan.totalCount === "number"
+    && Number.isFinite(scan.totalCount)
+    && typeof scan.essentialFailures === "number"
+    && Number.isFinite(scan.essentialFailures)
+    && Array.isArray(scan.unsupportedFeatures)
+    && scan.unsupportedFeatures.every(feature => typeof feature === "string");
+};
+
+export const parseBrowserCompatibilityHistory = (serialized: string | null): BrowserCompatibilityScan[] => {
+  if (!serialized) return [];
+  try {
+    const parsed: unknown = JSON.parse(serialized);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(isBrowserCompatibilityScan)
+      .slice(0, browserCompatibilityHistoryLimit);
+  } catch {
+    return [];
+  }
+};
+
 export const runBrowserCompatibilityChecks = (): BrowserFeatureCheck[] => {
   const storageAvailable = (storageName: "localStorage" | "sessionStorage") => {
     try {
