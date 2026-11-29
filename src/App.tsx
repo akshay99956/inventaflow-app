@@ -48,7 +48,7 @@ const AppLayout = ({
     <SidebarProvider>
       <div className="flex min-h-screen w-full">
         <AppSidebar />
-        <main className="flex-1 pb-16 md:pb-0 flex flex-col">
+        <main className="flex-1 min-w-0 pb-16 md:pb-0 flex flex-col">
           {/* Mobile Top Nav */}
           <div className="md:hidden">
             <TopNavBar />

@@ -527,18 +527,18 @@ const QuickPurchase = () => {
             </div>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 md:gap-3">
+          <div className="grid w-full min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-3">
             {filteredProducts.map((product) => {
               const inCart = getCartQty(product.id);
               return (
                 <Card
                   key={product.id}
-                  className={`cursor-pointer transition-all active:scale-95 ${
+                  className={`w-full min-w-0 overflow-hidden cursor-pointer transition-all active:scale-95 ${
                     inCart > 0 ? "ring-2 ring-secondary" : ""
                   }`}
                   onClick={() => addToCart(product)}
                 >
-                  <CardContent className="p-4">
+                  <CardContent className="min-w-0 p-4">
                     <p className="font-semibold text-base truncate">{product.name}</p>
                     {product.category && (
                       <p className="text-xs text-muted-foreground truncate">{product.category}</p>
