@@ -1,0 +1,1 @@
+export const subtractStockQuantity = (stock: number, quantity: number) => stock - quantity;

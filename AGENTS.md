@@ -3,3 +3,4 @@
 - Browser capability detection lives in a shared utility and provider consumed by Settings and the global warning, so both surfaces always report the same results.
 - Browser warnings remember dismissal for the current session and unsupported-feature set, with an in-memory fallback when storage is blocked.
 - The browser compatibility provider owns saved scan history so Settings and the global warning share the same current check results.
+- Shared stock arithmetic preserves negative on-hand quantities across sales and receipt rollback so Inventory reflects actual shortages.

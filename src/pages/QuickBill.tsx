@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Search, Plus, Minus, ShoppingCart, Trash2, Receipt, X, Send, PlusCircle } from "lucide-react";
 import { toastWithSound as toast } from "@/lib/toastWithSound";
+import { subtractStockQuantity } from "@/lib/stockUtils";
 import { useSettings } from "@/contexts/SettingsContext";
 import { useNavigate } from "react-router-dom";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
@@ -123,17 +124,9 @@ const QuickBill = () => {
     setCart((prev) => {
       const existing = prev.find((c) => c.product.id === product.id);
       if (existing) {
-        if (existing.qty >= product.quantity) {
-          toast.error("Not enough stock");
-          return prev;
-        }
         return prev.map((c) =>
           c.product.id === product.id ? { ...c, qty: c.qty + 1 } : c
         );
-      }
-      if (product.quantity < 1) {
-        toast.error("Out of stock");
-        return prev;
       }
       return [...prev, { product, qty: 1 }];
     });
@@ -145,10 +138,6 @@ const QuickBill = () => {
         .map((c) => {
           if (c.product.id !== productId) return c;
           const newQty = c.qty + delta;
-          if (newQty > c.product.quantity) {
-            toast.error("Not enough stock");
-            return c;
-          }
           return { ...c, qty: newQty };
         })
         .filter((c) => c.qty > 0)
@@ -227,7 +216,7 @@ const QuickBill = () => {
       for (const c of cart) {
         await supabase
           .from("products")
-          .update({ quantity: c.product.quantity - c.qty })
+          .update({ quantity: subtractStockQuantity(c.product.quantity, c.qty) })
           .eq("id", c.product.id);
       }
 
@@ -372,7 +361,7 @@ const QuickBill = () => {
               key={product.id}
               className={`cursor-pointer transition-all active:scale-95 ${
                 inCart > 0 ? "ring-2 ring-primary" : ""
-              } ${product.quantity < 1 ? "opacity-50" : ""}`}
+              }`}
               onClick={() => addToCart(product)}
             >
               <CardContent className="p-4">

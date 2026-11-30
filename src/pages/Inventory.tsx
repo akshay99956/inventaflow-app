@@ -23,7 +23,7 @@ const productSchema = z.object({
   name: z.string().min(1, "Name is required").max(200),
   sku: z.string().max(100).optional(),
   description: z.string().max(1000).optional(),
-  quantity: z.number().min(0, "Quantity must be positive"),
+  quantity: z.number(),
   purchase_price: z.number().min(0, "Purchase price must be positive"),
   unit_price: z.number().min(0, "Sale price must be positive"),
   category: z.string().max(100).optional(),
@@ -777,7 +777,7 @@ const Inventory = () => {
                         <p className={`text-base font-bold ${isLowStock(product) ? "text-destructive" : "text-primary"}`}>
                           {product.quantity} <span className="text-xs font-normal text-muted-foreground">{product.unit || 'pc'}</span>
                         </p>
-                        <p className="text-[10px] text-muted-foreground">in stock</p>
+                        <p className="text-[10px] text-muted-foreground">stock</p>
                       </div>
                       {isLowStock(product) && <Badge className="text-[10px] px-1.5 bg-destructive/80">Low</Badge>}
                     </div>

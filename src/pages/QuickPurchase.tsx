@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Search, Plus, Minus, ShoppingCart, Trash2, ClipboardList, Send, PackageCheck, Package, PlusCircle } from "lucide-react";
 import { toastWithSound as toast } from "@/lib/toastWithSound";
+import { subtractStockQuantity } from "@/lib/stockUtils";
 import { useSettings } from "@/contexts/SettingsContext";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -282,7 +283,7 @@ const QuickPurchase = () => {
         if (product) {
           await supabase
             .from("products")
-            .update({ quantity: Math.max(0, product.quantity - change.qty) })
+            .update({ quantity: subtractStockQuantity(product.quantity, change.qty) })
             .eq("id", change.productId);
         }
       }

@@ -15,6 +15,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { cn } from "@/lib/utils";
 import { toastWithSound as toast } from "@/lib/toastWithSound";
+import { subtractStockQuantity } from "@/lib/stockUtils";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useSettings } from "@/contexts/SettingsContext";
 import { Switch } from "@/components/ui/switch";
@@ -231,7 +232,7 @@ const InvoiceCreate = () => {
               const {
                 error: updateError
               } = await supabase.from("products").update({
-                quantity: Math.max(0, (product as any).quantity - item.quantity)
+                quantity: subtractStockQuantity(product.quantity, item.quantity)
               }).eq("id", item.product_id);
               if (updateError) {
                 if (import.meta.env.DEV) {
