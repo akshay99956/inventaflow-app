@@ -1,21 +1,25 @@
+# Sales & purchases in Reports and Balance Sheet
 
+## Problem (confirmed in code)
+- Quick Bill sales are saved as "bills" — the same records used for purchases — so Dashboard counts them as expenses and Profit Analytics ignores them.
+- Balance Sheet only shows hand-entered entries; no sale or purchase ever reaches it.
+- Receiving a purchase raises stock but records no expense and does not update the item's purchase cost.
+- Cancelling/deleting a purchase bill adds stock again instead of removing it.
 
-## Make Product Cards Larger on Mobile
+## What will change
+1. Every bill gets a type: Sale or Purchase. Existing bills are classified automatically (Quick Bill = Sale; received PO / manual bill = Purchase).
+2. Sales (Quick Bill + invoices) automatically post an Income entry; purchases post an Expense entry when goods are received. Cancel/undo/delete removes the matching entry.
+3. Reports read one consistent source:
+   - Dashboard: Revenue = all sales, Expenses = purchases + manual expenses, Profit = difference.
+   - Profit Analytics includes Quick Bill sales, using cost saved at sale time.
+4. Balance Sheet page rebuilt with two tabs:
+   - Income & Expenses: auto + manual entries, filter by source (Sale, Purchase, Manual), date range, print/share.
+   - Balance Sheet: Assets (cash received, money customers owe, stock value at cost), Liabilities (unpaid supplier bills), Net worth — all in ₹, printable via browser print.
+5. Receiving a PO updates each item's purchase price to the received price.
+6. Fix stock reversal so cancelling a purchase bill reduces stock, cancelling a sale restores it.
 
-Both Quick Bill and Quick Purchase currently show product cards in a 2-column grid on mobile with small padding and text. The plan is to make them larger and more touch-friendly.
-
-### Changes
-
-**1. `src/pages/QuickBill.tsx`** — Product grid and card content:
-- Change grid from `grid-cols-2` to `grid-cols-1 sm:grid-cols-2` on mobile so each card takes full width
-- Increase card padding from `p-3` to `p-4`
-- Increase product name text from `text-sm` to `text-base`
-- Increase price text from `text-base` to `text-lg`
-- Increase stock/badge text from `text-[10px]` to `text-xs`
-- Increase gap from `gap-2` to `gap-3`
-
-**2. `src/pages/QuickPurchase.tsx`** — Same card enlargement:
-- Same grid, padding, and text size changes as Quick Bill
-
-This will make cards easier to tap and read on mobile (390px viewport), showing one card per row with larger text and more generous spacing.
-
+## Technical details
+- Migration: `bills.bill_type text check in ('sale','purchase')` + backfill; `transactions.source_type`, `source_id` (unique together) for idempotent posting; `bill_items.cost_price`, `invoice_items.cost_price` snapshots.
+- Posting done by database triggers on bills/invoices insert/update/delete so every screen stays in sync and writes are atomic.
+- Shared report helper in src/lib/reporting.ts with unit tests for revenue, expense, profit and balance figures.
+- Update QuickBill, BillCreate, QuickPurchase, PurchaseOrders, Bills, Dashboard, ProfitAnalytics, BalanceSheet.
