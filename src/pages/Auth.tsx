@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
+import { savePinAndEnable } from "@/lib/pinProfile";
 import { lovable } from "@/integrations/lovable/index";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -133,14 +134,22 @@ const Auth = () => {
       if (authData.user) {
         const { error: profileError } = await supabase.from('profiles').insert({
           user_id: authData.user.id, full_name: fullName, company_name: companyName,
-          mobile, email, pin_enabled: true
+          mobile, email: email.toLowerCase().trim(), pin_enabled: false
         });
         if (profileError) logErrorInDev('ProfileCreation', profileError);
 
-        const { error: pinError } = await supabase.rpc('set_user_pin', {
-          user_uuid: authData.user.id, new_pin: pin
-        });
-        if (pinError) logErrorInDev('PinSetup', pinError);
+        let pinSaved = false;
+        if (authData.session) {
+          try {
+            await savePinAndEnable(authData.user, pin);
+            pinSaved = true;
+          } catch (pinError) {
+            logErrorInDev('PinSetup', pinError);
+          }
+        }
+        if (!pinSaved) {
+          toast.info("PIN login isn't on yet. After you sign in, turn it on from your Profile.");
+        }
 
         const { error: companyError } = await supabase.from('company_profile').insert({
           user_id: authData.user.id, company_name: companyName, phone: mobile, email
@@ -278,11 +287,7 @@ const Auth = () => {
         setLoading(false);
         return;
       }
-      const { error: pinError } = await supabase.rpc('set_user_pin', {
-        user_uuid: user.id, new_pin: newPin
-      });
-      if (pinError) throw pinError;
-      await supabase.from('profiles').update({ pin_enabled: true }).eq('user_id', user.id);
+      await savePinAndEnable(user, newPin);
       toast.success("PIN set up successfully! You can now use PIN to login.");
       navigate("/dashboard");
     } catch (error: any) {

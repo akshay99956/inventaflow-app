@@ -2,6 +2,8 @@ import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import { supabase } from "@/integrations/supabase/client";
+import { ensureProfile, savePinAndEnable, setPinEnabled } from "@/lib/pinProfile";
+import { getPinActionForToggle, getPinStepAfterCurrentVerification, isValidPinPair, type PinAction } from "@/lib/pinFlow";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -90,6 +92,7 @@ const Profile = () => {
   const [confirmPin, setConfirmPin] = useState("");
   const [pinStep, setPinStep] = useState<"current" | "new" | "confirm">("current");
   const [pinLoading, setPinLoading] = useState(false);
+  const [pinAction, setPinAction] = useState<PinAction>("enable");
 
   // Password change state
   const [passwordDialogOpen, setPasswordDialogOpen] = useState(false);
@@ -143,13 +146,7 @@ const Profile = () => {
         return;
       }
 
-      const { data, error } = await supabase
-        .from("profiles")
-        .select("*")
-        .eq("user_id", user.id)
-        .maybeSingle();
-
-      if (error) throw error;
+      const data = await ensureProfile(user);
 
       if (data) {
         setProfile({
@@ -553,23 +550,25 @@ const Profile = () => {
 
   const handlePinToggle = async (enabled: boolean) => {
     if (!profile) return;
-
-    if (enabled && !profile.pin_enabled) {
-      setPinStep("new");
-      setPinDialogOpen(true);
-    } else if (!enabled && profile.pin_enabled) {
-      setPinStep("current");
-      setPinDialogOpen(true);
-    }
+    const action = getPinActionForToggle(profile.pin_enabled, enabled);
+    if (!action) return;
+    setCurrentPin(""); setNewPin(""); setConfirmPin("");
+    setPinAction(action);
+    setPinStep(action === "enable" ? "new" : "current");
+    setPinDialogOpen(true);
   };
 
   const handleChangePIN = () => {
+    setPinAction("change");
     setPinStep("current");
     setCurrentPin("");
     setNewPin("");
     setConfirmPin("");
     setPinDialogOpen(true);
   };
+
+  const pinError = (description: string) =>
+    toast({ title: "Error", description, variant: "destructive" });
 
   const handlePinSubmit = async () => {
     if (!profile) return;
@@ -580,87 +579,50 @@ const Profile = () => {
       if (!user) throw new Error("Not authenticated");
 
       if (pinStep === "current") {
-        const { data: isValid } = await supabase.rpc("verify_pin", {
+        const { data: isValid, error } = await supabase.rpc("verify_pin", {
           user_uuid: user.id,
           input_pin: currentPin,
         });
-
+        if (error) throw error;
         if (!isValid) {
-          toast({
-            title: "Error",
-            description: "Current PIN is incorrect",
-            variant: "destructive",
-          });
+          pinError("Current PIN is incorrect");
           setCurrentPin("");
-          setPinLoading(false);
           return;
         }
-
-        if (!profile.pin_enabled) {
-          await supabase
-            .from("profiles")
-            .update({ pin_enabled: false })
-            .eq("id", profile.id);
-
+        if (getPinStepAfterCurrentVerification(pinAction) === "disable") {
+          await setPinEnabled(user.id, false);
           setProfile({ ...profile, pin_enabled: false });
           setPinDialogOpen(false);
-          toast({
-            title: "Success",
-            description: "PIN disabled successfully",
-          });
+          resetPinDialog();
+          toast({ title: "Success", description: "PIN login turned off" });
         } else {
           setPinStep("new");
           setCurrentPin("");
         }
       } else if (pinStep === "new") {
-        if (newPin.length !== 6 || !/^\d{6}$/.test(newPin)) {
-          toast({
-            title: "Error",
-            description: "PIN must be exactly 6 digits",
-            variant: "destructive",
-          });
-          setPinLoading(false);
+        if (!/^\d{6}$/.test(newPin)) {
+          pinError("PIN must be exactly 6 digits");
           return;
         }
         setPinStep("confirm");
       } else if (pinStep === "confirm") {
-        if (newPin !== confirmPin) {
-          toast({
-            title: "Error",
-            description: "PINs do not match",
-            variant: "destructive",
-          });
+        if (!isValidPinPair(newPin, confirmPin)) {
+          pinError("PINs do not match");
           setConfirmPin("");
-          setPinLoading(false);
           return;
         }
-
-        await supabase.rpc("set_user_pin", {
-          user_uuid: user.id,
-          new_pin: newPin,
-        });
-
-        await supabase
-          .from("profiles")
-          .update({ pin_enabled: true })
-          .eq("id", profile.id);
-
+        await savePinAndEnable(user, newPin);
         setProfile({ ...profile, pin_enabled: true });
         setPinDialogOpen(false);
-        setNewPin("");
-        setConfirmPin("");
+        resetPinDialog();
         toast({
           title: "Success",
-          description: profile.pin_enabled ? "PIN changed successfully" : "PIN enabled successfully",
+          description: pinAction === "change" ? "PIN changed successfully" : "PIN login turned on",
         });
       }
     } catch (error) {
       console.error("Error managing PIN:", error);
-      toast({
-        title: "Error",
-        description: "Failed to update PIN settings",
-        variant: "destructive",
-      });
+      pinError("Couldn't update PIN settings. Your previous setting is unchanged — please try again.");
     } finally {
       setPinLoading(false);
     }
