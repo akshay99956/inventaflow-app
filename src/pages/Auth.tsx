@@ -203,7 +203,7 @@ const Auth = () => {
         body: { email, pin }
       });
       if (response.error || !response.data?.token_hash) {
-        const errorMsg = response.data?.error || "Invalid PIN or email. Please try again.";
+        const errorMsg = response.data?.error && response.data.error !== "Invalid credentials" ? response.data.error : "Wrong email or PIN, or PIN sign-in is not turned on for this account. Please sign in with your password.";
         toast.error(errorMsg);
         setLoading(false);
         return;
