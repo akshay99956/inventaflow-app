@@ -378,3 +378,80 @@ All colors MUST be HSL.
 .safe-area-bottom {
   padding-bottom: env(safe-area-inset-bottom, 0);
 }
+
+/* Shared page density. Keep authentication, portalled dialogs and printed
+   documents at their original sizes; form controls retain their touch area. */
+@media screen {
+  .compact-page {
+    --page-inset: 0.75rem;
+    --section-gap: 0.75rem;
+    --card-inset: 0.75rem;
+    font-size: 0.875rem;
+  }
+
+  .compact-page > :first-child {
+    padding-top: var(--page-inset);
+    padding-left: var(--page-inset);
+    padding-right: var(--page-inset);
+  }
+
+  .compact-page :where(.p-4, .p-6, .p-8, .md\:p-4, .md\:p-6, .md\:p-8) {
+    padding: var(--card-inset);
+  }
+
+  .compact-page > :first-child {
+    /* Preserve space for bottom navigation and floating checkout bars. */
+    padding-bottom: 6rem;
+  }
+  .compact-page > :first-child.pb-36 {
+    padding-bottom: 9rem;
+  }
+
+  .compact-page :where(.gap-3, .gap-4, .gap-6, .gap-8, .md\:gap-3, .md\:gap-4, .md\:gap-6, .md\:gap-8) {
+    gap: var(--section-gap);
+  }
+  .compact-page :where(.space-y-4, .space-y-6, .space-y-8, .md\:space-y-4, .md\:space-y-6, .md\:space-y-8) > :not([hidden]) ~ :not([hidden]) {
+    margin-top: var(--section-gap);
+    margin-bottom: 0;
+  }
+
+  .compact-page h1 {
+    font-size: 1.25rem;
+    line-height: 1.4;
+    letter-spacing: 0;
+  }
+  .compact-page :where(h2, h3) {
+    font-size: 1rem;
+    line-height: 1.4;
+    letter-spacing: 0;
+  }
+  .compact-page .lucide {
+    max-width: 1rem;
+    max-height: 1rem;
+    flex-shrink: 0;
+  }
+  .compact-page :where(th, td) {
+    padding: 0.5rem 0.625rem;
+    font-size: 0.75rem;
+  }
+  .compact-page th {
+    height: 2.25rem;
+  }
+}
+
+@media screen and (min-width: 768px) {
+  .compact-page {
+    --page-inset: 1rem;
+    --section-gap: 1rem;
+    --card-inset: 1rem;
+  }
+  .compact-page > :first-child {
+    padding-bottom: var(--page-inset);
+  }
+  .compact-page > :first-child.pb-36 {
+    padding-bottom: var(--page-inset);
+  }
+  .compact-page h1 {
+    font-size: 1.5rem;
+  }
+}

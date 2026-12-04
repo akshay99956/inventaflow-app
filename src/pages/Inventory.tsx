@@ -760,7 +760,7 @@ const Inventory = () => {
         {isMobile ? <CardContent className="p-2 space-y-2">
             {filteredProducts.map((product) => <Card key={product.id} className={`border-0 shadow-sm overflow-hidden cursor-pointer transition-shadow hover:shadow-md ${isLowStock(product) ? "bg-destructive/5" : ""}`} onClick={() => navigate(`/inventory/${product.id}`)}>
                 <div className={`h-0.5 ${isLowStock(product) ? "bg-destructive" : "gradient-primary"}`} />
-                <CardContent className="p-3 px-[9px] py-0">
+                <CardContent className="px-2 py-1.5">
                   {/* Main Row */}
                   <div className="flex items-center justify-between gap-2">
                     <div className="min-w-0 flex-1">
@@ -784,7 +784,7 @@ const Inventory = () => {
                   </div>
                   
                   {/* Price & Actions Row */}
-                  <div className="flex items-center justify-between mt-2 pt-2 border-t border-border/30">
+                  <div className="flex items-center justify-between mt-1 pt-1 border-t border-border/30">
                     <div className="flex items-center gap-3 text-xs">
                       <span className="text-muted-foreground">₹{product.purchase_price.toFixed(0)}</span>
                       <span className="text-success font-medium">→ ₹{product.unit_price.toFixed(0)}</span>

@@ -10,3 +10,8 @@
 - [ ] Complete verified PIN setup, change, disable, and password-based recovery.
 - [ ] Ensure PIN sign-in and Security activity history work without weakening account isolation.
 - [ ] Run focused flow checks and validate the app preview.
+
+## Compact pages
+- [x] Apply shared compact spacing, headings, icons and tables to application pages.
+- [x] Reduce stock and quick billing/purchase item cards without changing transaction rules.
+- [x] Verify all 15 application pages at phone, tablet and desktop widths; verify product selection reads back in the bill cart.

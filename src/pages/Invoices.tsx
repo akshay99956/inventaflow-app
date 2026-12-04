@@ -380,22 +380,22 @@ Thank you for your business! 🙏`;
       {isMobile && <div className="space-y-2">
           {filteredInvoices.map((invoice) => <Card key={invoice.id} className={`border-0 shadow-sm overflow-hidden ${invoice.status === "cancelled" ? "opacity-60" : ""}`}>
               <div className={`h-0.5 ${invoice.status === "paid" ? "bg-success" : invoice.status === "overdue" ? "bg-warning" : invoice.status === "cancelled" ? "bg-destructive" : "gradient-primary"}`} />
-              <CardContent className="p-3 px-[13px] py-0">
+              <CardContent className="px-2.5 py-1.5">
                 {/* Main Row - Tap to view */}
                 <div className="flex items-center justify-between gap-2" onClick={() => handleInvoiceClick(invoice)}>
                   <div className="min-w-0 flex-1">
                     <p className="font-semibold text-sm truncate">{invoice.customer_name}</p>
-                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                      <span className="text-primary font-medium">{invoice.invoice_number}</span>
+                    <div className="flex items-center gap-1 text-[10px] text-muted-foreground">
+                      <span className="text-primary font-medium truncate" title={invoice.invoice_number}>{invoice.invoice_number}</span>
                       <span>•</span>
-                      <span>{new Date(invoice.issue_date).toLocaleDateString('en-IN', {
+                      <span className="whitespace-nowrap">{new Date(invoice.issue_date).toLocaleDateString('en-IN', {
                     day: '2-digit',
                     month: 'short'
                   })}</span>
                     </div>
                   </div>
                   <div className="flex items-center gap-2 flex-shrink-0">
-                    <p className={`text-base font-bold ${invoice.status === "paid" ? "text-success" : ""}`}>
+                    <p className={`text-sm font-bold ${invoice.status === "paid" ? "text-success" : ""}`}>
                       ₹{invoice.total.toLocaleString('en-IN', {
                   maximumFractionDigits: 0
                 })}
@@ -405,7 +405,7 @@ Thank you for your business! 🙏`;
                 </div>
                 
                 {/* Compact Action Row */}
-                <div className="flex items-center justify-between mt-2 pt-2 border-t border-border/30">
+                <div className="flex items-center justify-between mt-1 pt-1 border-t border-border/30">
                   {/* Status Dropdown - Compact */}
                   <Select value={invoice.status} onValueChange={(value) => handleStatusChange(invoice.id, value, invoice.status)}>
                     <SelectTrigger className="h-7 w-24 text-xs border-0 bg-muted/50">

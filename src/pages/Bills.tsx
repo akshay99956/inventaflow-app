@@ -417,7 +417,7 @@ Thank you for your business! 🙏`;
               className={`border-0 shadow-sm overflow-hidden ${bill.status === "cancelled" ? "opacity-60" : ""}`}
             >
               <div className={`h-0.5 ${bill.status === "cancelled" ? "bg-destructive" : "bg-success"}`} />
-              <CardContent className="p-3">
+              <CardContent className="p-2.5">
                 {/* Main Row - Tap to view */}
                 <div 
                   className="flex items-center justify-between gap-2"
@@ -425,20 +425,20 @@ Thank you for your business! 🙏`;
                 >
                   <div className="min-w-0 flex-1">
                     <p className="font-semibold text-sm truncate">{bill.customer_name}</p>
-                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                      <span className="text-primary font-medium">{bill.bill_number}</span>
+                    <div className="flex items-center gap-1 text-[10px] text-muted-foreground">
+                      <span className="text-primary font-medium truncate" title={bill.bill_number}>{bill.bill_number}</span>
                       <span>•</span>
-                      <span>{new Date(bill.bill_date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}</span>
+                      <span className="whitespace-nowrap">{new Date(bill.bill_date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}</span>
                     </div>
                   </div>
                   <div className="flex items-center gap-2 flex-shrink-0">
-                    <p className="text-base font-bold">₹{bill.total.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</p>
+                    <p className="text-sm font-bold">₹{bill.total.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</p>
                     {getStatusBadge(bill.status)}
                   </div>
                 </div>
                 
                 {/* Compact Action Row */}
-                <div className="flex items-center justify-between mt-2 pt-2 border-t border-border/30">
+                <div className="flex items-center justify-between mt-1 pt-1 border-t border-border/30">
                   <Select
                     value={bill.status || "active"}
                     onValueChange={(value) => handleStatusChange(bill.id, value, bill.status)}

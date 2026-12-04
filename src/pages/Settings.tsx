@@ -458,7 +458,7 @@ const Settings = () => {
         next.set("tab", tab);
         return next;
       }, { replace: true })} className="w-full">
-        <TabsList className="grid w-full grid-cols-5 md:grid-cols-10 mb-6 h-auto">
+        <TabsList className="grid w-full grid-cols-5 xl:grid-cols-10 mb-3 h-auto">
           <TabsTrigger value="company" className="text-xs md:text-sm py-2">
             <Building2 className="h-4 w-4 mr-1 md:mr-2" />
             <span className="hidden sm:inline">Company</span>

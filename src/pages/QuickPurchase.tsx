@@ -528,7 +528,7 @@ const QuickPurchase = () => {
             </div>
           )}
 
-          <div className="grid w-full min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-3">
+          <div className="grid w-full min-w-0 grid-cols-1 min-[340px]:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2">
             {filteredProducts.map((product) => {
               const inCart = getCartQty(product.id);
               return (
@@ -539,12 +539,12 @@ const QuickPurchase = () => {
                   }`}
                   onClick={() => addToCart(product)}
                 >
-                  <CardContent className="min-w-0 p-4">
-                    <p className="font-semibold text-base truncate">{product.name}</p>
+                  <CardContent className="min-w-0 p-2.5">
+                    <p className="font-semibold text-sm truncate" title={product.name}>{product.name}</p>
                     {product.category && (
                       <p className="text-xs text-muted-foreground truncate">{product.category}</p>
                     )}
-                    <p className="text-lg font-bold text-secondary mt-1">
+                    <p className="text-sm font-bold text-secondary mt-1 break-words">
                       {cs}{product.purchase_price.toLocaleString("en-IN")}
                     </p>
                     <div className="flex items-center justify-between mt-1">
