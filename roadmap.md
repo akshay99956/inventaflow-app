@@ -15,3 +15,7 @@
 - [x] Apply shared compact spacing, headings, icons and tables to application pages.
 - [x] Reduce stock and quick billing/purchase item cards without changing transaction rules.
 - [x] Verify all 15 application pages at phone, tablet and desktop widths; verify product selection reads back in the bill cart.
+## Mobile inventory
+- [ ] Make stock search and low-stock filters quick to reach on phones.
+- [ ] Add a shared quantity editor to inventory cards and product details.
+- [ ] Test stock rules and verify search, saving and low-stock review on phone screens.
