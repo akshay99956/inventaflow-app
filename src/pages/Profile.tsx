@@ -672,7 +672,7 @@ const Profile = () => {
       <div className="gradient-primary relative overflow-hidden">
         <div className="absolute inset-0 bg-[url('data:image/svg+xml,%3Csvg%20width%3D%2240%22%20height%3D%2240%22%20viewBox%3D%220%200%2040%2040%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%3Cg%20fill%3D%22none%22%20fill-rule%3D%22evenodd%22%3E%3Cg%20fill%3D%22%23ffffff%22%20fill-opacity%3D%220.06%22%3E%3Cpath%20d%3D%22M20%2018v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4z%22%2F%3E%3C%2Fg%3E%3C%2Fg%3E%3C%2Fsvg%3E')] opacity-40" />
         <div className="container max-w-5xl py-6 px-4 sm:px-6 relative">
-          <div className="flex items-center gap-5">
+          <div className="flex items-center gap-3">
             {/* Avatar */}
             <div className="relative group shrink-0">
               <Avatar className="h-20 w-20 sm:h-24 sm:w-24 border-[3px] border-primary-foreground/20 shadow-xl ring-2 ring-primary-foreground/10">
@@ -712,9 +712,9 @@ const Profile = () => {
       </div>
 
       {/* Main Content */}
-      <div className="container max-w-5xl px-4 sm:px-6 -mt-4 relative z-10 space-y-5">
+      <div className="container max-w-5xl px-3 sm:px-4 mt-3 relative z-10 space-y-3">
         {/* Two-column: Personal + Company */}
-        <div className="grid md:grid-cols-2 gap-5">
+        <div className="grid md:grid-cols-2 gap-3">
           {/* Personal Information */}
           <Card className="shadow-md border-border/50">
             <CardHeader className="pb-3 pt-5 px-5">

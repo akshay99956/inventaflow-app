@@ -54,7 +54,7 @@ const AppLayout = ({
             <TopNavBar />
           </div>
           {/* Desktop Header */}
-          <header className="hidden md:flex h-14 border-b items-center px-4 bg-background sticky top-0 z-10 justify-between">
+          <header className="hidden md:flex h-12 border-b items-center px-3 bg-background sticky top-0 z-10 justify-between">
             <SidebarTrigger />
             <ThemeToggle />
           </header>

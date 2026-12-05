@@ -12,6 +12,7 @@
 - [ ] Run focused flow checks and validate the app preview.
 
 ## Compact pages
+- [x] Tighten shared card and section spacing and navigation headers across all application pages; verify phone, tablet and desktop layouts.
 - [x] Apply shared compact spacing, headings, icons and tables to application pages.
 - [x] Reduce stock and quick billing/purchase item cards without changing transaction rules.
 - [x] Verify all 15 application pages at phone, tablet and desktop widths; verify product selection reads back in the bill cart.

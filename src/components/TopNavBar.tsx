@@ -164,7 +164,7 @@ export const TopNavBar = () => {
     }
   };
   return <>
-      <header className="h-14 border-b flex items-center justify-between px-4 bg-background sticky top-0 z-10">
+      <header className="h-12 border-b flex items-center justify-between px-3 bg-background sticky top-0 z-10">
         {/* Left: Menu + Logo */}
         <div className="flex items-center gap-2">
           <Button variant="ghost" size="icon" onClick={() => setIsMoreOpen(true)} className="h-9 w-9 md:hidden bg-secondary">

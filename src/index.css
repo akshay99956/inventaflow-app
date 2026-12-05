@@ -383,10 +383,11 @@ All colors MUST be HSL.
    documents at their original sizes; form controls retain their touch area. */
 @media screen {
   .compact-page {
-    --page-inset: 0.75rem;
-    --section-gap: 0.75rem;
-    --card-inset: 0.75rem;
+    --page-inset: 0.625rem;
+    --section-gap: 0.625rem;
+    --card-inset: 0.625rem;
     font-size: 0.875rem;
+    min-width: 0;
   }
 
   .compact-page > :first-child {
@@ -397,6 +398,39 @@ All colors MUST be HSL.
 
   .compact-page :where(.p-4, .p-6, .p-8, .md\:p-4, .md\:p-6, .md\:p-8) {
     padding: var(--card-inset);
+  }
+
+  .compact-page :where([data-slot="card-header"], [data-slot="card-footer"]) {
+    padding: var(--card-inset);
+  }
+  .compact-page [data-slot="card-content"]:where(.p-3, .p-4, .p-6, .p-8) {
+    padding: var(--card-inset);
+  }
+  .compact-page [data-slot="card-header"] + [data-slot="card-content"],
+  .compact-page [data-slot="card-footer"],
+  .compact-page :where(.pt-0) {
+    padding-top: 0;
+  }
+  .compact-page :where(.pb-2) {
+    padding-bottom: 0.5rem;
+  }
+  .compact-page :where(.py-4, .py-6, .py-8) {
+    padding-top: var(--card-inset);
+    padding-bottom: var(--card-inset);
+  }
+  .compact-page :where(.mb-4, .mb-6, .mb-8) {
+    margin-bottom: var(--section-gap);
+  }
+  .compact-page :where(.mt-4, .mt-6, .mt-8) {
+    margin-top: var(--section-gap);
+  }
+  .compact-page [data-slot="card"] :where(.text-2xl, .text-3xl, .text-4xl) {
+    font-size: 1.125rem;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+  }
+  .compact-page :where(.tracking-tight, .tracking-tighter) {
+    letter-spacing: 0;
   }
 
   .compact-page > :first-child {
@@ -441,9 +475,9 @@ All colors MUST be HSL.
 
 @media screen and (min-width: 768px) {
   .compact-page {
-    --page-inset: 1rem;
-    --section-gap: 1rem;
-    --card-inset: 1rem;
+    --page-inset: 0.75rem;
+    --section-gap: 0.75rem;
+    --card-inset: 0.75rem;
   }
   .compact-page > :first-child {
     padding-bottom: var(--page-inset);
@@ -452,6 +486,9 @@ All colors MUST be HSL.
     padding-bottom: var(--page-inset);
   }
   .compact-page h1 {
-    font-size: 1.5rem;
+    font-size: 1.375rem;
+  }
+  .compact-page [data-slot="card"] :where(.text-2xl, .text-3xl, .text-4xl) {
+    font-size: 1.25rem;
   }
 }
