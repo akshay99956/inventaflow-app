@@ -470,9 +470,26 @@ const Dashboard = () => {
               <CardContent className="p-3 md:p-4 pt-4">
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{item.title}</span>
-                  <div className={`h-8 w-8 rounded-lg ${item.iconBg} flex items-center justify-center transition-transform group-hover:scale-110`}>
-                    <item.icon className={`h-4 w-4 ${item.color}`} />
-                  </div>
+                  {item.title === "Stock Value" ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      aria-label="Open Inventory from Stock Value"
+                      title="Open Inventory"
+                      className={`h-8 w-8 rounded-lg ${item.iconBg} ${item.color} transition-transform hover:scale-110`}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        navigate(item.path);
+                      }}
+                    >
+                      <ArrowUpRight className="h-4 w-4" />
+                    </Button>
+                  ) : (
+                    <div className={`h-8 w-8 rounded-lg ${item.iconBg} flex items-center justify-center transition-transform group-hover:scale-110`}>
+                      <item.icon className={`h-4 w-4 ${item.color}`} />
+                    </div>
+                  )}
                 </div>
                 <p className={`text-xl md:text-2xl font-extrabold ${item.color} tracking-tight`}>{item.value}</p>
                 <div className="flex items-center gap-1.5 mt-1">
