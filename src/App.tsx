@@ -7,6 +7,7 @@ import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/AppSidebar";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { MobileBottomNav } from "@/components/MobileBottomNav";
+import { FloatingCalculator } from "@/components/FloatingCalculator";
 import { TopNavBar } from "@/components/TopNavBar";
 import { PageTransition } from "@/components/PageTransition";
 import { useBackStack } from "@/hooks/useBackStack";
@@ -65,6 +66,7 @@ const AppLayout = ({
           </div>
         </main>
         <MobileBottomNav />
+        <FloatingCalculator />
       </div>
     </SidebarProvider>
   );

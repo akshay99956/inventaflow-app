@@ -16,6 +16,9 @@
 - [x] Apply shared compact spacing, headings, icons and tables to application pages.
 - [x] Reduce stock and quick billing/purchase item cards without changing transaction rules.
 - [x] Verify all 15 application pages at phone, tablet and desktop widths; verify product selection reads back in the bill cart.
+## Quick calculator
+- [x] Add a single-touch floating calculator available on every app page, with keypad, live result, copy and keyboard entry; verify phone and desktop layouts.
+
 ## Mobile inventory
 - [ ] Make stock search and low-stock filters quick to reach on phones.
 - [ ] Add a shared quantity editor to inventory cards and product details.

@@ -1,0 +1,12 @@
+/* Floating calculator button: clears the bottom nav and any floating total bar. */
+.calculator-fab {
+  bottom: calc(9.5rem + env(safe-area-inset-bottom, 0px));
+  right: 0.75rem;
+}
+
+@media screen and (min-width: 768px) {
+  .calculator-fab {
+    bottom: 1.5rem;
+    right: 1.5rem;
+  }
+}
