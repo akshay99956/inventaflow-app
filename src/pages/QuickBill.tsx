@@ -1,15 +1,27 @@
-import { useState, useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Search, Plus, Minus, ShoppingCart, Trash2, Receipt, X, Send, PlusCircle } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronUp,
+  Mic,
+  Minus,
+  Plus,
+  PlusCircle,
+  Receipt,
+  Search,
+  ShoppingCart,
+  Trash2,
+  Volume2,
+} from "lucide-react";
 import { toastWithSound as toast } from "@/lib/toastWithSound";
 import { subtractStockQuantity } from "@/lib/stockUtils";
+import { resolveVoiceItem } from "@/lib/voiceBilling";
 import { useSettings } from "@/contexts/SettingsContext";
-import { useNavigate } from "react-router-dom";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import DocumentPreview from "@/components/DocumentPreview";
@@ -28,33 +40,62 @@ type CartItem = {
   qty: number;
 };
 
+type SpeechResultEvent = {
+  results: {
+    [index: number]: {
+      [index: number]: { transcript: string };
+    };
+  };
+};
+
+type SpeechErrorEvent = { error: string };
+
+type SpeechRecognitionInstance = {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  maxAlternatives: number;
+  start: () => void;
+  stop: () => void;
+  abort: () => void;
+  onresult: ((event: SpeechResultEvent) => void) | null;
+  onerror: ((event: SpeechErrorEvent) => void) | null;
+  onend: (() => void) | null;
+};
+
+type SpeechRecognitionConstructor = new () => SpeechRecognitionInstance;
+
+type PreviewData = {
+  docNumber: string;
+  partyName: string;
+  partyPhone?: string;
+  date: string;
+  items: { name: string; qty: number; unitPrice: number; amount: number }[];
+  subtotal: number;
+  tax: number;
+  total: number;
+};
+
 const UNITS = ["kg", "ltr", "pc", "box", "pack", "set", "pair", "g", "ml", "dozen"];
 
 const QuickBill = () => {
   const { settings } = useSettings();
-  const navigate = useNavigate();
   const cs = settings.currency_symbol || "₹";
 
   const [products, setProducts] = useState<Product[]>([]);
   const [search, setSearch] = useState("");
+  const [selectedCategory, setSelectedCategory] = useState("");
   const [cart, setCart] = useState<CartItem[]>([]);
+  const [cartExpanded, setCartExpanded] = useState(true);
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [showCart, setShowCart] = useState(false);
   const [showQuickAdd, setShowQuickAdd] = useState(false);
   const [newProduct, setNewProduct] = useState({ name: "", purchase_price: "", unit_price: "", category: "", unit: "pc" });
   const [isAddingProduct, setIsAddingProduct] = useState(false);
-  const [previewData, setPreviewData] = useState<{
-    docNumber: string;
-    partyName: string;
-    partyPhone?: string;
-    date: string;
-    items: { name: string; qty: number; unitPrice: number; amount: number }[];
-    subtotal: number;
-    tax: number;
-    total: number;
-  } | null>(null);
+  const [previewData, setPreviewData] = useState<PreviewData | null>(null);
+  const [isListening, setIsListening] = useState(false);
+  const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
 
   const fetchProducts = async () => {
     const { data } = await supabase
@@ -66,7 +107,106 @@ const QuickBill = () => {
 
   useEffect(() => {
     fetchProducts();
+    return () => recognitionRef.current?.abort();
   }, []);
+
+  const categories = Array.from(
+    new Set(products.map((product) => product.category).filter(Boolean) as string[])
+  ).sort();
+
+  const filteredProducts = products.filter((product) => {
+    const query = search.trim().toLowerCase();
+    const matchesSearch = !query || product.name.toLowerCase().includes(query) ||
+      Boolean(product.category?.toLowerCase().includes(query));
+    return matchesSearch && (!selectedCategory || product.category === selectedCategory);
+  });
+
+  const addToCart = (product: Product, quantity = 1) => {
+    setCart((previous) => {
+      const existing = previous.find((item) => item.product.id === product.id);
+      if (existing) {
+        return previous.map((item) =>
+          item.product.id === product.id ? { ...item, qty: item.qty + quantity } : item
+        );
+      }
+      return [...previous, { product, qty: quantity }];
+    });
+    setCartExpanded(true);
+  };
+
+  const updateQty = (productId: string, delta: number) => {
+    setCart((previous) => previous
+      .map((item) => item.product.id === productId ? { ...item, qty: item.qty + delta } : item)
+      .filter((item) => item.qty > 0)
+    );
+  };
+
+  const removeFromCart = (productId: string) => {
+    setCart((previous) => previous.filter((item) => item.product.id !== productId));
+  };
+
+  const startVoiceAdd = () => {
+    if (isListening) {
+      recognitionRef.current?.stop();
+      return;
+    }
+
+    const speechWindow = window as typeof window & {
+      SpeechRecognition?: SpeechRecognitionConstructor;
+      webkitSpeechRecognition?: SpeechRecognitionConstructor;
+    };
+    const Recognition = speechWindow.SpeechRecognition ?? speechWindow.webkitSpeechRecognition;
+    if (!Recognition) {
+      toast.error("Voice entry is not supported in this browser. Search and tap a product instead.");
+      return;
+    }
+
+    const recognition = new Recognition();
+    recognition.lang = "en-IN";
+    recognition.continuous = false;
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+
+    recognition.onresult = (event) => {
+      const transcript = event.results[0]?.[0]?.transcript?.trim();
+      if (!transcript) {
+        toast.error("No speech detected. Try again.");
+        return;
+      }
+      const match = resolveVoiceItem(transcript, products);
+      const product = match ? products.find((item) => item.id === match.productId) : null;
+      if (!match || !product) {
+        toast.error(`No product matched “${transcript}”. Try “add 2 sugar”.`);
+        return;
+      }
+      addToCart(product, match.quantity);
+      setSearch("");
+      toast.success(`Added ${match.quantity} × ${product.name}`);
+    };
+
+    recognition.onerror = (event) => {
+      if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+        toast.error("Microphone access is blocked. Allow it in browser settings or use search.");
+      } else if (event.error !== "aborted") {
+        toast.error("Voice entry did not work. Please try again or use search.");
+      }
+    };
+    recognition.onend = () => {
+      setIsListening(false);
+      recognitionRef.current = null;
+    };
+
+    try {
+      recognitionRef.current = recognition;
+      recognition.start();
+      setIsListening(true);
+      toast.info("Listening — try “add 2 sugar”");
+    } catch {
+      recognitionRef.current = null;
+      setIsListening(false);
+      toast.error("Voice entry could not start. Please use search.");
+    }
+  };
 
   const handleQuickAddProduct = async () => {
     if (!newProduct.name.trim()) {
@@ -93,69 +233,27 @@ const QuickBill = () => {
         .single();
 
       if (error) throw error;
-
       toast.success(`${data.name} added!`);
-      setProducts((prev) => [...prev, data as Product].sort((a, b) => a.name.localeCompare(b.name)));
+      setProducts((previous) => [...previous, data as Product].sort((a, b) => a.name.localeCompare(b.name)));
       addToCart(data as Product);
       setNewProduct({ name: "", purchase_price: "", unit_price: "", category: "", unit: "pc" });
       setShowQuickAdd(false);
-    } catch (err: any) {
-      toast.error(err.message || "Failed to add product");
+    } catch (error: any) {
+      toast.error(error.message || "Failed to add product");
     } finally {
       setIsAddingProduct(false);
     }
   };
 
-  const [selectedCategory, setSelectedCategory] = useState<string>("");
-
-  const categories = Array.from(
-    new Set(products.map((p) => p.category).filter(Boolean) as string[])
-  ).sort();
-
-  const filteredProducts = products.filter((p) => {
-    const matchesSearch =
-      p.name.toLowerCase().includes(search.toLowerCase()) ||
-      (p.category && p.category.toLowerCase().includes(search.toLowerCase()));
-    const matchesCategory = !selectedCategory || p.category === selectedCategory;
-    return matchesSearch && matchesCategory;
-  });
-
-  const addToCart = (product: Product) => {
-    setCart((prev) => {
-      const existing = prev.find((c) => c.product.id === product.id);
-      if (existing) {
-        return prev.map((c) =>
-          c.product.id === product.id ? { ...c, qty: c.qty + 1 } : c
-        );
-      }
-      return [...prev, { product, qty: 1 }];
-    });
-  };
-
-  const updateQty = (productId: string, delta: number) => {
-    setCart((prev) =>
-      prev
-        .map((c) => {
-          if (c.product.id !== productId) return c;
-          const newQty = c.qty + delta;
-          return { ...c, qty: newQty };
-        })
-        .filter((c) => c.qty > 0)
-    );
-  };
-
-  const removeFromCart = (productId: string) => {
-    setCart((prev) => prev.filter((c) => c.product.id !== productId));
-  };
-
-  const subtotal = cart.reduce((sum, c) => sum + c.qty * c.product.unit_price, 0);
+  const subtotal = cart.reduce((sum, item) => sum + item.qty * item.product.unit_price, 0);
   const taxAmount = settings.tax_enabled ? subtotal * (settings.default_tax_rate / 100) : 0;
   const total = subtotal + taxAmount;
-  const cartCount = cart.reduce((sum, c) => sum + c.qty, 0);
+  const cartCount = cart.reduce((sum, item) => sum + item.qty, 0);
+  const money = (value: number) => `${cs}${value.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 
   const handleGenerateBill = async () => {
     if (cart.length === 0) {
-      toast.error("Add items to cart first");
+      toast.error("Add items first");
       return;
     }
     if (!customerName.trim()) {
@@ -168,7 +266,6 @@ const QuickBill = () => {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error("Not authenticated");
 
-      // Generate bill number
       const { data: lastBill } = await supabase
         .from("bills")
         .select("bill_number")
@@ -177,10 +274,11 @@ const QuickBill = () => {
 
       let nextNumber = 1;
       if (lastBill && lastBill.length > 0) {
-        const lastNum = parseInt(lastBill[0].bill_number.replace(/\D/g, "")) || 0;
-        nextNumber = lastNum + 1;
+        const lastNumber = parseInt(lastBill[0].bill_number.replace(/\D/g, "")) || 0;
+        nextNumber = lastNumber + 1;
       }
       const billNumber = `${settings.bill_prefix}${String(nextNumber).padStart(4, "0")}`;
+      const billDate = new Date().toISOString().split("T")[0];
 
       const { data: bill, error: billError } = await supabase
         .from("bills")
@@ -188,7 +286,7 @@ const QuickBill = () => {
           user_id: user.id,
           bill_number: billNumber,
           customer_name: customerName.trim(),
-          bill_date: new Date().toISOString().split("T")[0],
+          bill_date: billDate,
           subtotal,
           tax: taxAmount,
           total,
@@ -199,52 +297,42 @@ const QuickBill = () => {
 
       if (billError) throw billError;
 
-      // Insert bill items
-      const billItems = cart.map((c) => ({
+      const { error: itemsError } = await supabase.from("bill_items").insert(cart.map((item) => ({
         bill_id: bill.id,
-        product_id: c.product.id,
-        description: c.product.name,
-        quantity: c.qty,
-        unit_price: c.product.unit_price,
-        amount: c.qty * c.product.unit_price,
-      }));
-
-      const { error: itemsError } = await supabase.from("bill_items").insert(billItems);
+        product_id: item.product.id,
+        description: item.product.name,
+        quantity: item.qty,
+        unit_price: item.product.unit_price,
+        amount: item.qty * item.product.unit_price,
+      })));
       if (itemsError) throw itemsError;
 
-      // Update product stock
-      for (const c of cart) {
+      for (const item of cart) {
         await supabase
           .from("products")
-          .update({ quantity: subtractStockQuantity(c.product.quantity, c.qty) })
-          .eq("id", c.product.id);
+          .update({ quantity: subtractStockQuantity(item.product.quantity, item.qty) })
+          .eq("id", item.product.id);
       }
 
       toast.success(`Bill ${billNumber} created!`);
-
-      // Show preview dialog
       setPreviewData({
         docNumber: billNumber,
         partyName: customerName.trim(),
         partyPhone: customerPhone.trim() || undefined,
-        date: new Date().toISOString().split("T")[0],
-        items: cart.map((c) => ({
-          name: c.product.name,
-          qty: c.qty,
-          unitPrice: c.product.unit_price,
-          amount: c.qty * c.product.unit_price,
+        date: billDate,
+        items: cart.map((item) => ({
+          name: item.product.name,
+          qty: item.qty,
+          unitPrice: item.product.unit_price,
+          amount: item.qty * item.product.unit_price,
         })),
         subtotal,
         tax: taxAmount,
         total,
       });
-
       setCart([]);
       setCustomerName("");
       setCustomerPhone("");
-      setShowCart(false);
-
-      // Refresh products
       await fetchProducts();
     } catch (error: any) {
       toast.error(error.message || "Failed to create bill");
@@ -253,256 +341,240 @@ const QuickBill = () => {
     }
   };
 
-  const getCartQty = (productId: string) => {
-    return cart.find((c) => c.product.id === productId)?.qty || 0;
-  };
-
-  const buildWhatsAppMessage = (
-    billNo: string,
-    name: string,
-    items: CartItem[],
-    sub: number,
-    tax: number,
-    tot: number
-  ) => {
-    let msg = `🧾 *Bill: ${billNo}*\n`;
-    msg += `👤 ${name}\n`;
-    msg += `📅 ${new Date().toLocaleDateString("en-IN")}\n\n`;
-    msg += `*Items:*\n`;
-    items.forEach((c, i) => {
-      msg += `${i + 1}. ${c.product.name}\n   ${c.qty} × ${cs}${c.product.unit_price.toLocaleString("en-IN")} = ${cs}${(c.qty * c.product.unit_price).toLocaleString("en-IN")}\n`;
-    });
-    msg += `\n─────────────\n`;
-    msg += `Subtotal: ${cs}${sub.toLocaleString("en-IN")}\n`;
-    if (settings.tax_enabled && tax > 0) {
-      msg += `${settings.tax_name}: ${cs}${tax.toLocaleString("en-IN", { maximumFractionDigits: 2 })}\n`;
-    }
-    msg += `*Total: ${cs}${tot.toLocaleString("en-IN", { maximumFractionDigits: 2 })}*\n`;
-    msg += `\nThank you for your purchase! 🙏`;
-    return msg;
-  };
-
   return (
-    <div className="p-4 md:p-8 pb-36 md:pb-8">
-      {/* Header */}
-      <div className="flex items-center justify-between mb-3">
-        <div>
-          <h1 className="text-xl md:text-3xl font-bold text-foreground">Quick Bill</h1>
-          <p className="text-xs md:text-sm text-muted-foreground">POS-style fast billing</p>
+    <div className="p-2 md:p-4 pb-24 md:pb-4">
+      <div className="flex items-center justify-between gap-2 mb-2">
+        <div className="min-w-0">
+          <h1 className="text-lg md:text-2xl font-bold text-foreground leading-tight">Quick Bill</h1>
+          <p className="text-[10px] md:text-xs text-muted-foreground">Tap, speak, and bill — all on one screen</p>
         </div>
-        <Button
-          onClick={() => setShowCart(true)}
-          className="relative gradient-primary text-primary-foreground"
-          size="sm"
-        >
-          <ShoppingCart className="h-4 w-4 mr-1" />
-          Cart
-          {cartCount > 0 && (
-            <Badge className="absolute -top-2 -right-2 h-5 w-5 p-0 flex items-center justify-center text-[10px] bg-destructive text-destructive-foreground">
-              {cartCount}
-            </Badge>
-          )}
-        </Button>
+        <Badge variant="secondary" className="h-6 shrink-0 text-[10px]">
+          <ShoppingCart className="h-3 w-3 mr-1" />
+          {cartCount} {cartCount === 1 ? "item" : "items"}
+        </Badge>
       </div>
 
-      {/* Search + Quick Add */}
-      <div className="flex gap-2 mb-3">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+      <div className="flex gap-1.5 mb-2">
+        <div className="relative flex-1 min-w-0">
+          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
           <Input
-            placeholder="Search products..."
+            aria-label="Search products"
+            placeholder="Search stock..."
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="pl-10"
+            onChange={(event) => setSearch(event.target.value)}
+            className="h-9 pl-8 pr-2 text-xs"
           />
         </div>
         <Button
+          type="button"
+          variant={isListening ? "default" : "outline"}
+          size="icon"
+          className={`h-9 w-9 shrink-0 ${isListening ? "gradient-primary text-primary-foreground animate-pulse" : "text-primary"}`}
+          onClick={startVoiceAdd}
+          aria-label={isListening ? "Stop voice item entry" : "Add item by voice"}
+          aria-pressed={isListening}
+          title="Say: add 2 sugar"
+        >
+          {isListening ? <Volume2 className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+        </Button>
+        <Button
+          type="button"
           variant="outline"
           size="icon"
-          className="h-10 w-10 flex-shrink-0 border-dashed border-2 border-primary/40 text-primary hover:bg-primary/10"
+          className="h-9 w-9 shrink-0 border-dashed border-primary/40 text-primary"
           onClick={() => setShowQuickAdd(true)}
-          title="Quick add new product"
+          aria-label="Quick add new product"
         >
-          <PlusCircle className="h-5 w-5" />
+          <PlusCircle className="h-4 w-4" />
         </Button>
       </div>
 
-      {/* Category Filters */}
+      {isListening && (
+        <p className="mb-2 text-[11px] font-medium text-primary" role="status">
+          Listening… say an item and quantity, like “add 2 sugar”.
+        </p>
+      )}
+
       {categories.length > 0 && (
-        <div className="flex gap-1.5 overflow-x-auto pb-1 mb-3 scrollbar-hide">
+        <div className="flex gap-1 overflow-x-auto pb-1 mb-2 scrollbar-hide">
           <Button
+            type="button"
             variant={selectedCategory === "" ? "default" : "outline"}
             size="sm"
-            className="h-7 text-xs whitespace-nowrap flex-shrink-0"
+            className="h-6 px-2 text-[10px] shrink-0"
             onClick={() => setSelectedCategory("")}
           >
             All
           </Button>
-          {categories.map((cat) => (
+          {categories.map((category) => (
             <Button
-              key={cat}
-              variant={selectedCategory === cat ? "default" : "outline"}
+              type="button"
+              key={category}
+              variant={selectedCategory === category ? "default" : "outline"}
               size="sm"
-              className="h-7 text-xs whitespace-nowrap flex-shrink-0"
-              onClick={() => setSelectedCategory(cat)}
+              className="h-6 px-2 text-[10px] shrink-0 whitespace-nowrap"
+              onClick={() => setSelectedCategory(category)}
             >
-              {cat}
+              {category}
             </Button>
           ))}
         </div>
       )}
 
-      {/* Product Grid */}
-      <div className="grid grid-cols-1 min-[340px]:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2">
-        {filteredProducts.map((product) => {
-          const inCart = getCartQty(product.id);
-          return (
-            <Card
-              key={product.id}
-              className={`min-w-0 cursor-pointer transition-all active:scale-95 ${
-                inCart > 0 ? "ring-2 ring-primary" : ""
-              }`}
-              onClick={() => addToCart(product)}
-            >
-              <CardContent className="p-2.5">
-                <p className="font-semibold text-sm truncate" title={product.name}>{product.name}</p>
-                {product.category && (
-                  <p className="text-xs text-muted-foreground truncate">{product.category}</p>
-                )}
-                <p className="text-sm font-bold text-primary mt-1 break-words">
-                  {cs}{product.unit_price.toLocaleString("en-IN")}
-                </p>
-                <div className="flex items-center justify-between mt-1">
-                  <span className={`text-xs ${product.quantity < 5 ? "text-destructive" : "text-muted-foreground"}`}>
-                    Stock: {product.quantity}
-                  </span>
-                  {inCart > 0 && (
-                    <Badge variant="secondary" className="text-xs h-5">
-                      ×{inCart}
-                    </Badge>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-          );
-        })}
-        {filteredProducts.length === 0 && (
-          <p className="col-span-full text-center text-muted-foreground py-8">No products found</p>
-        )}
-      </div>
-
-      {/* Cart Dialog */}
-      <Dialog open={showCart} onOpenChange={setShowCart}>
-        <DialogContent className="w-[95vw] max-w-md max-h-[90vh] flex flex-col p-0">
-          <DialogHeader className="p-4 pb-2">
-            <DialogTitle className="flex items-center gap-2">
-              <ShoppingCart className="h-5 w-5" />
-              Cart ({cartCount} items)
-            </DialogTitle>
-          </DialogHeader>
-
-          <div className="flex-1 overflow-y-auto px-4 space-y-2">
-            {cart.length === 0 ? (
-              <p className="text-center text-muted-foreground py-8">Cart is empty</p>
-            ) : (
-              cart.map((item) => (
-                <div
-                  key={item.product.id}
-                  className="flex items-center gap-2 p-2 border rounded-lg"
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_21rem] gap-2 items-start">
+        <section className="order-2 lg:order-1 min-w-0" aria-label="Products">
+          <div className="flex items-center justify-between mb-1.5">
+            <h2 className="text-xs font-semibold">Products</h2>
+            <span className="text-[10px] text-muted-foreground">{filteredProducts.length} shown</span>
+          </div>
+          <div className="grid grid-cols-2 min-[480px]:grid-cols-3 xl:grid-cols-4 gap-1.5">
+            {filteredProducts.map((product) => {
+              const inCart = cart.find((item) => item.product.id === product.id)?.qty ?? 0;
+              return (
+                <Card
+                  key={product.id}
+                  className={`min-w-0 cursor-pointer transition-all active:scale-[0.98] ${inCart > 0 ? "ring-1 ring-primary border-primary/40" : ""}`}
+                  onClick={() => addToCart(product)}
                 >
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium truncate">{item.product.name}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {cs}{item.product.unit_price.toLocaleString("en-IN")} × {item.qty}
+                  <CardContent className="p-2">
+                    <div className="flex items-start justify-between gap-1">
+                      <p className="min-w-0 truncate text-xs font-semibold" title={product.name}>{product.name}</p>
+                      {inCart > 0 && <Badge className="h-4 px-1 text-[9px]">×{inCart}</Badge>}
+                    </div>
+                    {product.category && <p className="truncate text-[9px] text-muted-foreground">{product.category}</p>}
+                    <p className="mt-0.5 break-words text-sm font-bold text-primary">{money(product.unit_price)}</p>
+                    <p className={`text-[10px] ${product.quantity < 5 ? "text-destructive" : "text-muted-foreground"}`}>
+                      Stock: {product.quantity}
                     </p>
-                  </div>
-                  <div className="flex items-center gap-1">
-                    <Button
-                      variant="outline"
-                      size="icon"
-                      className="h-7 w-7"
-                      onClick={() => updateQty(item.product.id, -1)}
-                    >
-                      <Minus className="h-3 w-3" />
-                    </Button>
-                    <span className="w-6 text-center text-sm font-bold">{item.qty}</span>
-                    <Button
-                      variant="outline"
-                      size="icon"
-                      className="h-7 w-7"
-                      onClick={() => updateQty(item.product.id, 1)}
-                    >
-                      <Plus className="h-3 w-3" />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-7 w-7 text-destructive"
-                      onClick={() => removeFromCart(item.product.id)}
-                    >
-                      <Trash2 className="h-3 w-3" />
-                    </Button>
-                  </div>
-                  <p className="text-sm font-bold w-16 text-right">
-                    {cs}{(item.qty * item.product.unit_price).toLocaleString("en-IN")}
-                  </p>
-                </div>
-              ))
+                  </CardContent>
+                </Card>
+              );
+            })}
+            {filteredProducts.length === 0 && (
+              <p className="col-span-full py-6 text-center text-xs text-muted-foreground">No products found</p>
             )}
           </div>
+        </section>
 
-          {cart.length > 0 && (
-            <div className="border-t p-4 space-y-3">
-              <Input
-                placeholder="Customer Name *"
-                value={customerName}
-                onChange={(e) => setCustomerName(e.target.value)}
-              />
-              <div className="flex gap-2">
-                <Input
-                  placeholder="Phone (for WhatsApp)"
-                  type="tel"
-                  value={customerPhone}
-                  onChange={(e) => setCustomerPhone(e.target.value)}
-                  className="flex-1"
-                />
-                {customerPhone.trim() && (
-                  <div className="flex items-center text-[10px] text-success font-medium gap-1">
-                    <Send className="h-3 w-3" />
-                    Auto-share
-                  </div>
-                )}
-              </div>
-              <div className="space-y-1 text-sm">
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Subtotal</span>
-                  <span>{cs}{subtotal.toLocaleString("en-IN")}</span>
-                </div>
-                {settings.tax_enabled && (
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">{settings.tax_name} ({settings.default_tax_rate}%)</span>
-                    <span>{cs}{taxAmount.toLocaleString("en-IN", { maximumFractionDigits: 2 })}</span>
-                  </div>
-                )}
-                <div className="flex justify-between font-bold text-base pt-1 border-t">
-                  <span>Total</span>
-                  <span className="text-primary">{cs}{total.toLocaleString("en-IN", { maximumFractionDigits: 2 })}</span>
-                </div>
-              </div>
-              <Button
-                onClick={handleGenerateBill}
-                disabled={isSubmitting}
-                className="w-full gradient-primary text-primary-foreground"
+        <section className="order-1 lg:order-2 lg:sticky lg:top-14 min-w-0" aria-label="Added items">
+          <Card className="border-primary/25 shadow-sm">
+            <CardContent className="p-2">
+              <button
+                type="button"
+                className="flex w-full items-center justify-between gap-2 text-left"
+                onClick={() => setCartExpanded((expanded) => !expanded)}
+                aria-expanded={cartExpanded}
+                aria-controls="quick-bill-added-items"
               >
-                <Receipt className="h-4 w-4 mr-2" />
-                {isSubmitting ? "Creating..." : customerPhone.trim() ? "Generate & Share via WhatsApp" : "Generate Bill"}
-              </Button>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
+                <span className="flex items-center gap-1.5 text-xs font-semibold">
+                  <ShoppingCart className="h-3.5 w-3.5 text-primary" />
+                  Added items ({cartCount})
+                </span>
+                <span className="flex items-center gap-1 text-sm font-bold text-primary">
+                  {money(total)}
+                  {cartExpanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                </span>
+              </button>
 
-      {/* Bill Preview after creation */}
+              {cartExpanded && (
+                <div id="quick-bill-added-items" className="mt-2">
+                  {cart.length === 0 ? (
+                    <p className="rounded-md bg-muted/60 px-2 py-2 text-center text-[10px] text-muted-foreground">
+                      Tap a product or use the mic to start billing.
+                    </p>
+                  ) : (
+                    <>
+                      <div className="max-h-32 space-y-1 overflow-y-auto pr-0.5 lg:max-h-52">
+                        {cart.map((item) => (
+                          <div key={item.product.id} className="flex items-center gap-1 rounded-md border bg-card px-1.5 py-1">
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-[11px] font-medium" title={item.product.name}>{item.product.name}</p>
+                              <p className="text-[9px] text-muted-foreground">{money(item.product.unit_price)} × {item.qty}</p>
+                            </div>
+                            <div className="flex items-center gap-0.5">
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="icon"
+                                className="h-6 w-6"
+                                onClick={() => updateQty(item.product.id, -1)}
+                                aria-label={`Reduce ${item.product.name} quantity`}
+                              >
+                                <Minus className="h-3 w-3" />
+                              </Button>
+                              <span className="w-5 text-center text-[11px] font-bold">{item.qty}</span>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="icon"
+                                className="h-6 w-6"
+                                onClick={() => updateQty(item.product.id, 1)}
+                                aria-label={`Increase ${item.product.name} quantity`}
+                              >
+                                <Plus className="h-3 w-3" />
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                className="h-6 w-6 text-destructive"
+                                onClick={() => removeFromCart(item.product.id)}
+                                aria-label={`Remove ${item.product.name}`}
+                              >
+                                <Trash2 className="h-3 w-3" />
+                              </Button>
+                            </div>
+                            <p className="w-14 shrink-0 text-right text-[11px] font-bold">{money(item.qty * item.product.unit_price)}</p>
+                          </div>
+                        ))}
+                      </div>
+
+                      <div className="mt-2 grid grid-cols-2 gap-1.5">
+                        <Input
+                          aria-label="Customer name"
+                          placeholder="Customer name *"
+                          value={customerName}
+                          onChange={(event) => setCustomerName(event.target.value)}
+                          className="h-8 px-2 text-[11px]"
+                        />
+                        <Input
+                          aria-label="Customer WhatsApp phone"
+                          placeholder="WhatsApp phone"
+                          type="tel"
+                          value={customerPhone}
+                          onChange={(event) => setCustomerPhone(event.target.value)}
+                          className="h-8 px-2 text-[11px]"
+                        />
+                      </div>
+
+                      <div className="mt-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 border-t pt-1.5 text-[10px]">
+                        <span className="text-muted-foreground">Subtotal: <strong className="text-foreground">{money(subtotal)}</strong></span>
+                        {settings.tax_enabled && (
+                          <span className="text-muted-foreground">
+                            {settings.tax_name} ({settings.default_tax_rate}%): <strong className="text-foreground">{money(taxAmount)}</strong>
+                          </span>
+                        )}
+                        <span>Total: <strong className="text-xs text-primary">{money(total)}</strong></span>
+                      </div>
+
+                      <Button
+                        type="button"
+                        onClick={handleGenerateBill}
+                        disabled={isSubmitting}
+                        className="mt-2 h-8 w-full gradient-primary text-xs text-primary-foreground"
+                      >
+                        <Receipt className="h-3.5 w-3.5 mr-1.5" />
+                        {isSubmitting ? "Creating…" : "Create bill & preview"}
+                      </Button>
+                    </>
+                  )}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </section>
+      </div>
+
       {previewData && (
         <DocumentPreview
           open={!!previewData}
@@ -519,24 +591,6 @@ const QuickBill = () => {
         />
       )}
 
-      {/* Floating total bar on mobile */}
-      {cartCount > 0 && (
-        <div className="fixed bottom-16 left-0 right-0 p-3 bg-background/95 backdrop-blur border-t z-40 md:hidden"
-          onClick={() => setShowCart(true)}>
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-xs text-muted-foreground">{cartCount} items in cart</p>
-              <p className="text-sm font-bold text-primary">{cs}{total.toLocaleString("en-IN", { maximumFractionDigits: 2 })}</p>
-            </div>
-            <Button size="sm" className="gradient-primary text-primary-foreground">
-              <ShoppingCart className="h-4 w-4 mr-1" />
-              View Cart
-            </Button>
-          </div>
-        </div>
-      )}
-
-      {/* Quick Add Product Dialog */}
       <Dialog open={showQuickAdd} onOpenChange={setShowQuickAdd}>
         <DialogContent className="w-[95vw] max-w-sm">
           <DialogHeader>
@@ -548,33 +602,48 @@ const QuickBill = () => {
           <div className="space-y-3">
             <div>
               <Label className="text-xs">Product Name *</Label>
-              <Input placeholder="e.g. Sugar 1kg" value={newProduct.name}
-                onChange={(e) => setNewProduct((p) => ({ ...p, name: e.target.value }))} autoFocus />
+              <Input
+                placeholder="e.g. Sugar 1kg"
+                value={newProduct.name}
+                onChange={(event) => setNewProduct((previous) => ({ ...previous, name: event.target.value }))}
+                autoFocus
+              />
             </div>
             <div className="grid grid-cols-2 gap-2">
               <div>
                 <Label className="text-xs">Sell Price *</Label>
-                <Input type="number" placeholder="0" value={newProduct.unit_price}
-                  onChange={(e) => setNewProduct((p) => ({ ...p, unit_price: e.target.value }))} />
+                <Input
+                  type="number"
+                  placeholder="0"
+                  value={newProduct.unit_price}
+                  onChange={(event) => setNewProduct((previous) => ({ ...previous, unit_price: event.target.value }))}
+                />
               </div>
               <div>
                 <Label className="text-xs">Purchase Price</Label>
-                <Input type="number" placeholder="0" value={newProduct.purchase_price}
-                  onChange={(e) => setNewProduct((p) => ({ ...p, purchase_price: e.target.value }))} />
+                <Input
+                  type="number"
+                  placeholder="0"
+                  value={newProduct.purchase_price}
+                  onChange={(event) => setNewProduct((previous) => ({ ...previous, purchase_price: event.target.value }))}
+                />
               </div>
             </div>
             <div className="grid grid-cols-2 gap-2">
               <div>
                 <Label className="text-xs">Category</Label>
-                <Input placeholder="e.g. Grocery" value={newProduct.category}
-                  onChange={(e) => setNewProduct((p) => ({ ...p, category: e.target.value }))} />
+                <Input
+                  placeholder="e.g. Grocery"
+                  value={newProduct.category}
+                  onChange={(event) => setNewProduct((previous) => ({ ...previous, category: event.target.value }))}
+                />
               </div>
               <div>
                 <Label className="text-xs">Unit</Label>
-                <Select value={newProduct.unit} onValueChange={(v) => setNewProduct((p) => ({ ...p, unit: v }))}>
+                <Select value={newProduct.unit} onValueChange={(value) => setNewProduct((previous) => ({ ...previous, unit: value }))}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    {UNITS.map((u) => (<SelectItem key={u} value={u}>{u}</SelectItem>))}
+                    {UNITS.map((unit) => <SelectItem key={unit} value={unit}>{unit}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </div>
@@ -582,11 +651,13 @@ const QuickBill = () => {
           </div>
           <DialogFooter className="gap-2">
             <Button variant="outline" onClick={() => setShowQuickAdd(false)}>Cancel</Button>
-            <Button onClick={handleQuickAddProduct}
+            <Button
+              onClick={handleQuickAddProduct}
               disabled={isAddingProduct || !newProduct.name.trim()}
-              className="gradient-primary text-primary-foreground">
+              className="gradient-primary text-primary-foreground"
+            >
               <Plus className="h-4 w-4 mr-1" />
-              {isAddingProduct ? "Adding..." : "Add & Select"}
+              {isAddingProduct ? "Adding…" : "Add & Select"}
             </Button>
           </DialogFooter>
         </DialogContent>

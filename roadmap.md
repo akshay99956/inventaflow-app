@@ -19,6 +19,11 @@
 ## Quick calculator
 - [x] Add a single-touch floating calculator available on every app page, with keypad, live result, copy and keyboard entry; verify phone and desktop layouts.
 
+## Ultra-compact voice billing
+- [ ] Keep products, added items, customer details, totals and checkout together on one phone-friendly Quick Bill screen.
+- [ ] Add voice item entry with quantity parsing, product matching and a clear unsupported-browser fallback.
+- [ ] Test voice parsing and verify the single-page billing flow at phone and desktop sizes.
+
 ## Mobile inventory
 - [ ] Make stock search and low-stock filters quick to reach on phones.
 - [ ] Add a shared quantity editor to inventory cards and product details.
